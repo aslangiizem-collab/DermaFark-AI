@@ -1,0 +1,258 @@
+import io
+from pathlib import Path
+import hashlib
+from html import escape
+from datetime import datetime
+import streamlit as st
+from PIL import Image, ImageOps
+
+st.set_page_config(page_title="DermaFark AI", page_icon="🔬", layout="centered", initial_sidebar_state="collapsed")
+
+st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap');
+html,body,[data-testid="stApp"]{font-family:'Nunito',sans-serif}
+[data-testid="stAppViewContainer"]{background:linear-gradient(180deg,#f9f6ff 0%,#ffffff 65%)}
+.block-container{max-width:490px;padding:0.7rem 1rem 5rem}
+#MainMenu,footer,[data-testid="stDecoration"]{display:none}
+h1,h2,h3{color:#351276;letter-spacing:-.035em}
+h2{font-size:1.65rem;text-align:center;margin:0.6rem 0 0.2rem}
+p{line-height:1.5}
+.brand{display:flex;align-items:center;gap:10px;padding:10px 2px 13px;
+border-bottom:1px solid #eee7fa;font-weight:900;color:#351276;font-size:19px}
+.logo{width:42px;height:42px;display:grid;place-items:center;border-radius:50%;
+background:#e9d8ff;color:#661dc5;font-size:25px}
+.hero{background:radial-gradient(circle at 70% 20%,#e4d2ff 0%,transparent 42%),linear-gradient(145deg,#f5ecff,#fff);
+border-radius:22px;text-align:center;padding:22px 14px 20px;margin:12px 0 15px}
+.illustration{font-size:70px;line-height:1.25;margin:8px auto 15px}
+.hero h1{font-size:35px;margin:0 0 10px;color:#351276;font-weight:900}
+.hero p{color:#342a54;font-size:16px;margin:0 auto 12px;max-width:300px}
+.card{border:1px solid #e8dff5;background:white;border-radius:17px;padding:15px;
+box-shadow:0 5px 14px #4b277410;margin:8px 0}
+.card-title{font-size:17px;font-weight:900;color:#351276}
+.card-desc{font-size:13px;color:#4e4c62;margin-top:5px}
+.step{display:flex;justify-content:center;align-items:center;gap:11px;margin:20px auto}
+.dot{width:31px;height:31px;border:1px solid #bcb1d2;border-radius:50%;display:grid;
+place-items:center;color:#706382;font-weight:900}
+.dot.active{background:#6b24c7;color:white;border-color:#6b24c7}
+.divider{height:2px;background:#ddd2eb;width:24px}
+.notice{background:#f1edff;border-radius:14px;padding:13px;color:#493279;font-size:13px;margin:12px 0}
+.alert{background:#fff5e8;border:1px solid #ffdfb7;border-radius:14px;padding:12px;color:#7b532b;font-size:13px;margin:10px 0}
+.stButton>button[kind="primary"],.stDownloadButton>button[kind="primary"]{
+background:linear-gradient(100deg,#5c16b5,#7824d2);color:white;border:0;
+border-radius:11px;font-weight:900;min-height:46px;box-shadow:0 4px 9px #651cb526}
+.stButton>button{border-radius:11px;font-weight:800;min-height:44px}
+[data-testid="stFileUploader"]{background:#fff;border:2px dashed #c7a4f1;border-radius:16px;padding:9px}
+[data-testid="stRadio"] label,[data-testid="stCheckbox"] label{font-size:14px}
+.caption{color:#81768f;font-size:12px;text-align:center}
+@media(max-width:500px){.block-container{padding:0.5rem .8rem 4rem}.hero h1{font-size:32px}}
+</style>
+""",unsafe_allow_html=True)
+
+PAGES=["Ana Sayfa","Fotoğraf Yükleme / Çekme","Belirti ve Psikososyal Etki","Analiz Ekranı",
+       "Analiz ve Sonuç","Cilt Sağlığı ve Farkındalık","Randevu ve Destek","Proje Hakkında"]
+if "page" not in st.session_state: st.session_state.page=PAGES[0]
+if "photo" not in st.session_state: st.session_state.photo=None
+if "answers" not in st.session_state: st.session_state.answers={}
+
+
+QUESTIONS = [('Kaşıntı şiddeti nedir?', ['Yok', 'Hafif', 'Orta', 'Şiddetli', 'Emin değilim']), ('Kızarıklık var mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Pullanma veya deri dökülmesi var mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Kuruluk veya çatlak var mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Yanma veya batma var mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Ağrı veya hassasiyet var mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Halka biçimli lekeler var mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Gümüş renkli veya beyaz pullar var mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Küçük kırmızı kabarcıklar var mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Sarımsı veya yağlı pullanma var mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Açık veya koyu renkli lekeler var mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Kalınlaşmış veya kabarık alanlar var mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Değişim hangi bölgede?', ['Yüz', 'Saçlı deri', 'Gövde', 'Kol', 'Bacak', 'Deri kıvrımları', 'Birden fazla bölge', 'Diğer', 'Belirti yok', 'Emin değilim']), ('Değişimin şekli nasıl?', ['Yuvarlak', 'Oval', 'Halka biçimli', 'Düzensiz', 'Belirti yok', 'Emin değilim']), ('Belirtiler ne kadar süredir var?', ['Belirti yok', '1 haftadan kısa', '1–4 hafta', '1–3 ay', '3–6 ay', '6 aydan uzun', 'Emin değilim']), ('Belirtiler zamanla arttı mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Başka bölgelere yayıldı mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Belirtiler tekrarlıyor mu?', ['Evet', 'Hayır', 'Emin değilim']), ('Sıcaklık veya terleme ile artıyor mu?', ['Evet', 'Hayır', 'Emin değilim']), ('Yeni ürün, deterjan veya temas sonrası başladı mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Önce büyük bir leke ardından küçük lekeler oluştu mu?', ['Evet', 'Hayır', 'Emin değilim']), ('Boyut, renk veya şekil değişti mi?', ['Evet', 'Hayır', 'Emin değilim']), ('Hekimin önerdiği tedaviye rağmen devam ediyor mu?', ['Evet', 'Hayır', 'Tedavi uygulanmadı', 'Emin değilim']), ('Daha önce benzer belirtiler yaşadınız mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Cilt değişimleri sizi endişelendiriyor mu?', ['Hiçbir zaman', 'Nadiren', 'Bazen', 'Sık sık', 'Her zaman', 'Yanıtlamak istemiyorum']), ('Stres yaşamanıza neden oluyor mu?', ['Hiçbir zaman', 'Nadiren', 'Bazen', 'Sık sık', 'Her zaman', 'Yanıtlamak istemiyorum']), ('Özgüveniniz olumsuz etkileniyor mu?', ['Hiçbir zaman', 'Nadiren', 'Bazen', 'Sık sık', 'Her zaman', 'Yanıtlamak istemiyorum']), ('Sosyal ortamlardan kaçınmanıza neden oluyor mu?', ['Hiçbir zaman', 'Nadiren', 'Bazen', 'Sık sık', 'Her zaman', 'Yanıtlamak istemiyorum']), ('Uykunuz olumsuz etkileniyor mu?', ['Hiçbir zaman', 'Nadiren', 'Bazen', 'Sık sık', 'Her zaman', 'Yanıtlamak istemiyorum']), ('Günlük yaşamınız olumsuz etkileniyor mu?', ['Hiçbir zaman', 'Nadiren', 'Bazen', 'Sık sık', 'Her zaman', 'Yanıtlamak istemiyorum']), ('Belirtilerin nedenini bilmemeniz kaygı yaratıyor mu?', ['Hiçbir zaman', 'Nadiren', 'Bazen', 'Sık sık', 'Her zaman', 'Yanıtlamak istemiyorum'])]
+
+def feedback(a):
+    messages=[]; videos=['cilt_takibi','mikozis_fungoides']
+    if any(a.get(i)=='Evet' for i in range(2,13)) or a.get(1) in ['Hafif','Orta','Şiddetli']:
+        messages.append('Bildirilen fiziksel belirtiler farklı deri hastalıklarında görülebilir; tek başına hastalık ayrımı sağlamaz.')
+        videos.append('benzer_deri_hastaliklari')
+    if a.get(15) in ['1–3 ay','3–6 ay','6 aydan uzun'] or any(a.get(i)=='Evet' for i in [16,17,18,22,23]):
+        messages.append('Devam eden, tekrarlayan veya değişen belirtiler için dermatoloji uzmanına başvurmanız önerilir.')
+    if any(a.get(i) in ['Bazen','Sık sık','Her zaman'] for i in range(25,32)):
+        messages.append('Cilt değişimlerinin günlük yaşam ve duygusal iyi oluş üzerindeki etkileri için destek alabilirsiniz.')
+        videos.append('psikososyal_etkiler')
+    return messages or ['Yanıtlarınız herhangi bir hastalığı doğrulamaz veya dışlamaz.'], videos
+
+def go(name):
+    st.session_state.page=name
+    st.rerun()
+
+def button(label,destination,primary=False,key=None):
+    if st.button(label,type="primary" if primary else "secondary",use_container_width=True,key=key):
+        go(destination)
+
+def steps(current):
+    parts=[]
+    for i in range(1,6):
+        parts.append(f'<span class="dot {"active" if i==current else ""}">{i}</span>')
+        if i<5: parts.append('<span class="divider"></span>')
+    st.markdown('<div class="step">{"".join(parts)}</div>'.replace('{"".join(parts)}',''.join(parts)),unsafe_allow_html=True)
+
+def card(icon,title,desc):
+    st.markdown(f'<div class="card"><div class="card-title">{icon} {escape(title)}</div>'
+                f'<div class="card-desc">{escape(desc)}</div></div>',unsafe_allow_html=True)
+
+def title(text,subtitle=""):
+    st.markdown(f"<h2>{escape(text)}</h2>",unsafe_allow_html=True)
+    if subtitle: st.markdown(f'<p style="text-align:center;color:#574e67;font-size:14px">{escape(subtitle)}</p>',unsafe_allow_html=True)
+
+def show_photo():
+    if st.session_state.photo:
+        st.image(st.session_state.photo,caption="Yüklenen örnek fotoğraf",use_container_width=True)
+        return True
+    return False
+
+st.markdown('<div class="brand"><span class="logo">⚕</span> DermaFark AI</div>',unsafe_allow_html=True)
+with st.sidebar:
+    st.subheader("☰ Menü")
+    for item in [PAGES[i] for i in (0,1,5,6,7)]:
+        if st.button(item,key="nav_"+item,use_container_width=True):
+            go(item)
+    if st.button("Oturum verilerini temizle"):
+        st.session_state.clear()
+        st.rerun()
+    st.caption("TÜBİTAK 2204-B araştırma prototipi")
+
+if st.session_state.page==PAGES[0]:
+    st.markdown('<div class="hero"><div class="illustration">🔎🧬</div>'
+                '<h1>DermaFark AI</h1><p>Deri Hastalıkları İçin Yapay Zekâ Destekli '
+                'Ön Değerlendirme Sistemi</p></div>',unsafe_allow_html=True)
+    button("▶ Analize Başla",PAGES[1],True)
+    a,b=st.columns(2)
+    with a:
+        card("📷","Görüntü Analizi","Fotoğraf yükleme")
+        button("Fotoğraf Ekle",PAGES[1],key="home_photo")
+        card("📖","Hastalık Bilgileri","Bilgi kartları")
+        button("Bilgileri Aç",PAGES[5],key="home_info")
+    with b:
+        card("📋","Belirti Anketi","31 soru • 3 bölüm")
+        button("Anketi Aç",PAGES[1],key="home_survey")
+        card("ⓘ","Proje Hakkında","Araştırma amacı")
+        button("Projeyi Gör",PAGES[7],key="home_about")
+
+elif st.session_state.page==PAGES[1]:
+    steps(1)
+    title("Görüntü Yükle / Çek","Analiz etmek istediğiniz deri bölgesinin net bir fotoğrafını seçin.")
+    if not st.checkbox("Yalnızca izinli eğitim görselleri kullanacağımı anladım."):
+        st.stop()
+    upload=st.file_uploader("📁 Fotoğraf yükle (JPG, PNG)",type=["jpg","jpeg","png"])
+    camera=st.camera_input("📷 Kamerayla çek")
+    file=camera or upload
+    if file is not None:
+        try:
+            if len(file.getvalue())>8_000_000: raise ValueError("8 MB sınırı aşıldı")
+            im=Image.open(io.BytesIO(file.getvalue()))
+            im=ImageOps.exif_transpose(im).convert("RGB")
+            if im.width*im.height>24_000_000: raise ValueError("Görüntü çok büyük")
+            ident=hashlib.sha256(file.getvalue()).hexdigest()
+            if ident!=st.session_state.get("photo_id"):
+                st.session_state.answers={}
+                st.session_state.urgent=False
+                st.session_state.photo_id=ident
+            st.session_state.photo=im
+        except Exception:
+            st.error("Görsel okunamadı. Daha küçük JPG/PNG yükleyin.")
+    show_photo()
+    if "history" not in st.session_state: st.session_state.history=[]
+    if st.session_state.photo is not None and st.button("Takip geçmişine ekle"):
+        st.session_state.history.append((datetime.now(),st.session_state.photo.copy()))
+    with st.expander("Oturum içi takip geçmişi"):
+        for date,img in st.session_state.history: st.image(img,caption=date.strftime("%d.%m.%Y %H:%M"),use_container_width=True)
+        st.caption("Kalıcı kayıt değildir; oturum kapanınca kaybolabilir.")
+    st.markdown('<div class="notice">ℹ️ İyi fotoğraf için: Yeterli ışık kullanın, '
+                'görüntüyü net çekin, yalnızca gerekli bölgeyi kadraja alın.</div>',unsafe_allow_html=True)
+    if st.session_state.photo:
+        button("Devam Et →",PAGES[2],True)
+    st.caption("Yalnızca izinli eğitim görselleri yükleyin; gerçek hasta fotoğrafları kullanmayın.")
+
+elif st.session_state.page==PAGES[2]:
+    steps(2)
+    title("Belirti ve Psikososyal Etki", "31 soru • 3 bölüm")
+    if st.session_state.photo is None:
+        st.warning("Önce fotoğraf yükleyin.")
+        button("Fotoğraf ekranına dön",PAGES[1])
+    else:
+        urgent=st.checkbox("Ateş, ciddi ağrı veya hızla kötüleşme var (31 soru dışında güvenlik kontrolü)")
+        if urgent:
+            st.error("Gecikmeden tıbbi değerlendirme alın; formu tamamlamayı beklemeyin.")
+            button("Uzman desteği",PAGES[6],key="urgent")
+        with st.form("survey31"):
+            answers={}
+            for i,(q,options) in enumerate(QUESTIONS,1):
+                if i in (1,15,25):
+                    st.subheader({1:"Fiziksel belirtiler (14)",15:"Belirtilerin seyri (10)",25:"Psikososyal etkiler (7)"}[i])
+                old=st.session_state.answers.get(i)
+                answers[i]=st.radio(f"{i}. {q}",options,index=options.index(old) if old in options else None,key=f"q_{i}")
+            ok=st.form_submit_button("Sonuç Ekranına Geç →",type="primary",use_container_width=True)
+        if ok:
+            if any(v is None for v in answers.values()): st.error("Lütfen tüm soruları yanıtlayın.")
+            else:
+                st.session_state.answers=answers
+                st.session_state.urgent=urgent
+                go(PAGES[4])
+
+elif st.session_state.page in (PAGES[3],PAGES[4]):
+    steps(3)
+    title("Analiz ve Sonuç")
+    if len(st.session_state.answers)!=31:
+        st.warning("Önce değerlendirme formunu tamamlayın.")
+        button("Forma dön",PAGES[2])
+    else:
+        st.subheader("Görüntü analizi")
+        st.info("Eğitilmiş model henüz bağlı değil. Gerçek görüntü analizi yapılmadı.")
+        st.subheader("Belirti ve psikososyal değerlendirme")
+        messages,_=feedback(st.session_state.answers)
+        for m in messages: st.write(m)
+        if st.session_state.get("urgent",False): st.error("Gecikmeden tıbbi değerlendirme alın.")
+        with st.expander("Anket yanıtları"):
+            for i,(q,_) in enumerate(QUESTIONS,1): st.write(f"{i}. {q} — {st.session_state.answers[i]}")
+        st.caption("Taslak geri bildirimler uzman değerlendirmesi beklemektedir. Anket görüntü sınıflandırmasını değiştirmez. Tıbbi tanı değildir.")
+        button("Farkındalık Videolarına Geç →",PAGES[5],True)
+        button("Doğrudan Uzman Desteği",PAGES[6])
+
+elif st.session_state.page==PAGES[5]:
+    steps(4)
+    title("Cilt Sağlığı ve Farkındalık")
+    _, recommended=feedback(st.session_state.answers)
+    videos={"cilt_takibi":"Düzenli cilt takibinin önemi","mikozis_fungoides":"Mikozis fungoides nedir?","benzer_deri_hastaliklari":"Benzer belirtiler gösteren deri hastalıkları","psikososyal_etkiler":"Cilt sağlığı ve psikolojik iyi oluş"}
+    for key in recommended+[k for k in videos if k not in recommended]:
+        st.subheader(videos[key])
+        if key in recommended and st.session_state.answers: st.caption("Önerilen içerik")
+        path=Path(__file__).parent/"videos"/(key+".mp4")
+        if path.is_file(): st.video(str(path))
+        else: st.caption("Video henüz eklenmedi.")
+    button("Randevu ve Destek →",PAGES[6],True)
+    st.subheader("Hastalık Bilgileri")
+    diseases=[
+      ("Mikozis Fungoides","Erken evrede egzama ve sedefle karışabilen, deriyi tutan bir T hücreli lenfoma türüdür."),
+      ("Egzama","Ciltte kuruluk, kızarıklık ve kaşıntıyla seyreden yaygın iltihaplı deri durumlarıdır."),
+      ("Sedef (Psoriasis)","Ciltte kırmızı, pullu plaklarla seyreden kronik iltihaplı hastalıktır."),
+      ("Tinea corporis","Halka biçimli pullu döküntülere neden olabilen mantar enfeksiyonudur."),
+      ("Pityriasis rosea","Genellikle gövdede ortaya çıkan ve zamanla kendiliğinden düzelebilen döküntüdür.")
+    ]
+    for name,desc in diseases:
+        with st.expander("🩺 "+name):
+            st.write(desc)
+            st.caption("Bu bilgiler eğitim amaçlıdır; tanı için dermatoloji uzmanına danışın.")
+
+elif st.session_state.page==PAGES[6]:
+    steps(5)
+    title("Dermatoloji Uzmanına Yönlendirme")
+    card("🗓️","MHRS ile Randevu Al","Resmî MHRS sitesinden dermatoloji randevusu araştırabilirsiniz.")
+    st.link_button("Randevu Al ↗","https://www.mhrs.gov.tr/",type="primary",use_container_width=True)
+    card("☎️","ALO 182","Türkiye'de MHRS çağrı merkezi numarası.")
+    st.markdown('<a href="tel:182" style="display:block;text-align:center;background:#eee0ff;'
+                'color:#4e159c;padding:13px;border-radius:12px;font-weight:900;text-decoration:none">'
+                '📞 182’yi Ara</a>',unsafe_allow_html=True)
+    st.warning("Hızla kötüleşme, ciddi ağrı veya ateş gibi belirtilerde gecikmeden tıbbi değerlendirme alın.")
+    st.caption("Bu uygulama sizin adınıza randevu oluşturmaz.")
+
+else:
+    title("Proje Hakkında")
+    st.markdown('<div class="hero"><div class="illustration">⚗️</div>'
+                '<h1 style="font-size:27px">DermaFark AI</h1>'
+                '<p>TÜBİTAK 2204-B • Ortaokul Öğrencileri Araştırma Projesi</p></div>',
+                unsafe_allow_html=True)
+    card("🎯","Projenin Amacı","Görsel olarak benzer deri hastalıklarının yapay zekâ ile araştırılmasına yönelik bir prototip geliştirmek.")
+    card("⌨️","Kullanılan Teknolojiler","Python, Streamlit, Pillow; ileride eğitilecek görüntü sınıflandırma modeli.")
+    card("🔬","Araştırma Aşaması","Şu anda arayüz tamamlandı. Model eğitimi, bilimsel test ve klinik doğrulama yapılmadı.")
+
+st.markdown('<div class="caption" style="margin-top:22px">DermaFark AI • Eğitim ve araştırma prototipi<br>'
+            'Tıbbi tanı veya tarama aracı değildir.</div>',unsafe_allow_html=True)
