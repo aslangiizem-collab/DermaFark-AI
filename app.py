@@ -254,28 +254,49 @@ elif st.session_state.page in (PAGES[3],PAGES[4]):
 
 elif st.session_state.page==PAGES[5]:
     steps(4)
-    title("Cilt Sağlığı ve Farkındalık")
+    title("Cilt Sağlığı ve Farkındalık Merkezi", "Deri hastalıklarını tanıyın, cildinizi bilinçli takip edin.")
     _, recommended=feedback(st.session_state.answers)
-    videos={"cilt_takibi":"Düzenli cilt takibinin önemi","mikozis_fungoides":"Mikozis fungoides nedir?","benzer_deri_hastaliklari":"Benzer belirtiler gösteren deri hastalıkları","psikososyal_etkiler":"Cilt sağlığı ve psikolojik iyi oluş"}
-    for key in recommended+[k for k in videos if k not in recommended]:
-        st.subheader(videos[key])
-        if key in recommended and st.session_state.answers: st.caption("Önerilen içerik")
+    st.info("Bu içerikler eğitim amaçlıdır. Benzer belirtiler farklı hastalıklarda görülebilir; kesin tanı için dermatoloji uzmanına danışın.")
+    videos={
+        "mikozis_fungoides":("Mikozis fungoides nedir?","Erken belirtiler ve diğer deri hastalıklarıyla benzerlikler."),
+        "benzer_deri_hastaliklari":("Benzer belirtiler gösteren deri hastalıkları","Deri değişimlerinin neden tek başına tanı koydurmadığı."),
+        "cilt_takibi":("Düzenli cilt takibinin önemi","Değişimlerin tarih ve görünüm açısından izlenmesi."),
+        "psikososyal_etkiler":("Cilt sağlığı ve psikolojik iyi oluş","Cilt değişimlerinin günlük ve sosyal yaşama etkileri.")
+    }
+    st.subheader("🎬 Eğitici videolar")
+    for key,(name,desc) in videos.items():
         path=Path(__file__).parent/"videos"/(key+".mp4")
-        if path.is_file(): st.video(str(path))
-        else: st.caption("Video henüz eklenmedi.")
-    button("Randevu ve Destek →",PAGES[6],True)
-    st.subheader("Hastalık Bilgileri")
-    diseases=[
-      ("Mikozis Fungoides","Erken evrede egzama ve sedefle karışabilen, deriyi tutan bir T hücreli lenfoma türüdür."),
-      ("Egzama","Ciltte kuruluk, kızarıklık ve kaşıntıyla seyreden yaygın iltihaplı deri durumlarıdır."),
-      ("Sedef (Psoriasis)","Ciltte kırmızı, pullu plaklarla seyreden kronik iltihaplı hastalıktır."),
-      ("Tinea corporis","Halka biçimli pullu döküntülere neden olabilen mantar enfeksiyonudur."),
-      ("Pityriasis rosea","Genellikle gövdede ortaya çıkan ve zamanla kendiliğinden düzelebilen döküntüdür.")
-    ]
-    for name,desc in diseases:
-        with st.expander("🩺 "+name):
+        with st.expander(name, expanded=path.is_file() and key=="mikozis_fungoides"):
             st.write(desc)
-            st.caption("Bu bilgiler eğitim amaçlıdır; tanı için dermatoloji uzmanına danışın.")
+            if key in recommended and st.session_state.answers: st.caption("Yanıtlarınıza göre önerilen içerik")
+            if path.is_file(): st.video(str(path))
+            else: st.caption("Proje videosu henüz yüklenmedi.")
+    st.divider()
+    st.subheader("📚 Deri hastalıkları ve sağlıklı deri")
+    diseases=[
+        ("Mikozis fungoides (MF)","Deriyi tutan kutanöz T hücreli lenfomanın en sık görülen türüdür.","Kalıcı, kızarık veya pullu lekeler, kaşıntı ve bazen kalınlaşmış plaklar görülebilir. Erken evrede egzama ve sedefle karışabilir.","mycosis-fungoides"),
+        ("Mantar enfeksiyonu (Tinea corporis)","Derinin yüzeyini etkileyen dermatofit mantar enfeksiyonudur.","Halka biçimli, pullu ve kaşıntılı lekeler görülebilir.","tinea-corporis"),
+        ("Egzama","Deride iltihaplanmayla seyreden bir grup deri hastalığıdır.","Kuruluk, kaşıntı, kızarıklık ve çatlaklar görülebilir.","dermatitis"),
+        ("Sedef hastalığı (Psoriasis)","Bağışıklık sistemiyle ilişkili kronik iltihaplı bir deri hastalığıdır.","Belirgin sınırlı, pullu plaklar ve kaşıntı görülebilir.","psoriasis"),
+        ("Alerjik kontakt dermatit","Derinin temas ettiği bir maddeye karşı gelişen alerjik iltihaplanmadır.","Temas bölgesinde kaşıntı, kızarıklık ve bazen kabarcıklar görülebilir.","allergic-contact-dermatitis"),
+        ("İsilik (Miliaria)","Ter kanallarının tıkanmasıyla oluşabilen deri döküntüsüdür.","Özellikle sıcak ve nemli ortamlarda küçük kabarcıklar, batma veya kaşıntı görülebilir.","miliaria"),
+        ("Gül hastalığı (Pityriasis rosea)","Genellikle kendiliğinden düzelen bir deri döküntüsüdür.","Bazen önce büyük bir leke, ardından gövdede daha küçük oval ve pullu lekeler görülür.","pityriasis-rosea"),
+        ("Parapsoriasis","Kalıcı, ince pullu lekeler veya plaklarla seyreden bir grup deri durumudur.","Bazı türleri mikozis fungoides ile benzerlik gösterebilir; uzman takibi önemlidir.","chronic-superficial-scaly-dermatitis"),
+        ("Seboreik dermatit","Özellikle yağ bezlerinin yoğun olduğu bölgelerde görülen iltihaplı deri durumudur.","Saçlı deri, kaşlar ve burun çevresinde beyaz veya sarımsı pullanma görülebilir.","seborrhoeic-dermatitis"),
+        ("Sağlıklı deri","Deri, vücudu dış etkenlerden koruyan doğal bir bariyerdir.","Deri rengi ve dokusu kişiden kişiye değişebilir. Fotoğrafta belirti görülmemesi hastalık olmadığını kanıtlamaz.",None)
+    ]
+    for name,desc,signs,slug in diseases:
+        with st.expander(name):
+            st.markdown("**Tanım**")
+            st.write(desc)
+            st.markdown("**Genel özellikler**")
+            st.write(signs)
+            if slug: st.markdown(f"[Ayrıntılı bilgi: DermNet (İngilizce)](https://dermnetnz.org/topics/{slug})")
+    st.divider()
+    st.subheader("Düzenli cilt takibi")
+    st.write("Yeni veya değişen deri belirtilerini tarihleriyle not edin. Devam eden, tekrarlayan veya kötüleşen belirtiler için dermatoloji uzmanına danışın.")
+    st.caption("Bilgilendirme metinleri uzman incelemesi bekleyen eğitim taslaklarıdır.")
+    button("Randevu ve Destek →",PAGES[6],True)
 
 elif st.session_state.page==PAGES[6]:
     steps(5)
