@@ -207,7 +207,7 @@ elif st.session_state.page==PAGES[2]:
         st.session_state.urgent=urgent
         if urgent:
             st.error("Gecikmeden tıbbi değerlendirme alın; formu tamamlamayı beklemeyin.")
-            button("Uzman desteği",PAGES[6],key="urgent")
+           button("Uzman desteği",PAGES[6],key="urgent_support")
         i=max(1,min(31,st.session_state.get("survey_index",1)))
         section="Fiziksel belirtiler" if i<=14 else "Belirtilerin seyri" if i<=24 else "Psikososyal etkiler"
         st.markdown(f'<div class="survey-section">{section} · Soru {i} / 31</div>',unsafe_allow_html=True)
