@@ -1,4 +1,6 @@
 import io
+import base64
+import streamlit.components.v1 as components
 from pathlib import Path
 import hashlib
 from html import escape
@@ -56,8 +58,17 @@ border-radius:11px;font-weight:900;min-height:46px;box-shadow:0 4px 9px #651cb52
 .stButton>button[kind="secondary"] {background:#fff;color:#482080;border:1px solid #bda7d8;}
 .survey-question {font-size:23px;font-weight:800;line-height:1.4;color:#30134d;margin:16px 0;overflow-wrap:anywhere;}
 .survey-section {font-size:16px;font-weight:800;color:#6423ad;}
+[data-testid="stHeader"]{background:transparent!important;}
+[data-testid="stToolbar"], [data-testid="stStatusWidget"]{visibility:hidden!important;}
+.block-container{padding-top:4.5rem!important;}
+.brand{min-height:64px;}
+.stButton>button[kind="primary"]{min-height:58px;font-size:18px;border-radius:16px;}
+.stButton>button[kind="primary"] p{font-size:18px;color:white;}
+[data-testid="stFileUploaderDropzone"]{background:#f3eaff!important;color:#30134d!important;}
 </style>
 """,unsafe_allow_html=True)
+
+camera_component = components.declare_component("derma_camera", path=str(Path(__file__).parent / "camera_ui"))
 
 PAGES=["Ana Sayfa","Fotoğraf Yükleme / Çekme","Belirti ve Psikososyal Etki","Analiz Ekranı",
        "Analiz ve Sonuç","Cilt Sağlığı ve Farkındalık","Randevu ve Destek","Proje Hakkında"]
@@ -110,6 +121,7 @@ def show_photo():
     return False
 
 st.markdown('<div class="brand"><span class="logo">⚕</span> DermaFark AI</div>',unsafe_allow_html=True)
+components.html("""<script>try{const w=parent;if(!w.__dermaClickSound){w.__dermaClickSound=true;let ctx;w.document.addEventListener('click',e=>{if(!e.target.closest('button,a[role=button]'))return;try{ctx=ctx||new (w.AudioContext||w.webkitAudioContext)();ctx.resume();const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=620;g.gain.setValueAtTime(.035,ctx.currentTime);g.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.075);o.connect(g);g.connect(ctx.destination);o.start();o.stop(ctx.currentTime+.08)}catch(e){}},true)}}catch(e){}</script>""",height=0,width=0)
 with st.sidebar:
     st.subheader("☰ Menü")
     for item in [PAGES[i] for i in (0,1,5,6,7)]:
@@ -124,7 +136,7 @@ if st.session_state.page==PAGES[0]:
     st.markdown('<div class="hero"><div class="illustration">🔎🧬</div>'
                 '<h1>DermaFark AI</h1><p>Deri Hastalıkları İçin Yapay Zekâ Destekli '
                 'Ön Değerlendirme Sistemi</p></div>',unsafe_allow_html=True)
-    button("▶ Analize Başla",PAGES[1],True)
+    button("Cilt Değerlendirmesine Başla →",PAGES[1],True)
     a,b=st.columns(2)
     with a:
         card("📷","Görüntü Analizi","Fotoğraf yükleme")
@@ -140,26 +152,37 @@ if st.session_state.page==PAGES[0]:
 elif st.session_state.page==PAGES[1]:
     steps(1)
     title("Görüntü Yükle / Çek","Analiz etmek istediğiniz deri bölgesinin net bir fotoğrafını seçin.")
-    if not st.checkbox("Yalnızca izinli eğitim görselleri kullanacağımı anladım."):
-        st.stop()
-    upload=st.file_uploader("📁 Fotoğraf yükle (JPG, PNG)",type=["jpg","jpeg","png"])
-    camera=st.camera_input("📷 Kamerayla çek")
-    file=camera or upload
-    if file is not None:
+    st.info("Eğitim amaçlı, izinli örnek görseller kullanın. Gerçek hasta fotoğrafı yüklemeyin.")
+    consent=st.checkbox("Bilgilendirmeyi okudum ve kabul ediyorum.",key="photo_consent")
+    if not consent:
+        st.caption("Fotoğraf seçeneklerini etkinleştirmek için kutuyu işaretleyin.")
+    mode=st.radio("Fotoğraf kaynağı",["Galeriden yükle","Kamerayla çek"],horizontal=True,disabled=not consent)
+    raw=None
+    if consent and mode=="Galeriden yükle":
+        upload=st.file_uploader("Galeriden fotoğraf seç",type=["jpg","jpeg","png"])
+        if upload is not None: raw=upload.getvalue()
+    elif consent:
+        capture=camera_component(key="camera_capture",default=None)
+        if capture:
+            try: raw=base64.b64decode(capture.split(",",1)[1],validate=True)
+            except Exception: st.error("Fotoğraf okunamadı.")
+        with st.expander("Kamera açılmazsa alternatif"):
+            fallback=st.camera_input("Tarayıcı kamerası")
+            if fallback is not None: raw=fallback.getvalue()
+    if raw is not None:
         try:
-            if len(file.getvalue())>8_000_000: raise ValueError("8 MB sınırı aşıldı")
-            im=Image.open(io.BytesIO(file.getvalue()))
+            if len(raw)>8_000_000: raise ValueError()
+            im=Image.open(io.BytesIO(raw))
+            if im.width*im.height>24_000_000: raise ValueError()
             im=ImageOps.exif_transpose(im).convert("RGB")
-            if im.width*im.height>24_000_000: raise ValueError("Görüntü çok büyük")
-            ident=hashlib.sha256(file.getvalue()).hexdigest()
+            ident=hashlib.sha256(raw).hexdigest()
             if ident!=st.session_state.get("photo_id"):
                 st.session_state.answers={}
                 st.session_state.survey_index=1
                 st.session_state.urgent=False
                 st.session_state.photo_id=ident
             st.session_state.photo=im
-        except Exception:
-            st.error("Görsel okunamadı. Daha küçük JPG/PNG yükleyin.")
+        except Exception: st.error("Görsel okunamadı. Daha küçük JPG/PNG yükleyin.")
     show_photo()
     if "history" not in st.session_state: st.session_state.history=[]
     if st.session_state.photo is not None and st.button("Takip geçmişine ekle"):
@@ -169,7 +192,7 @@ elif st.session_state.page==PAGES[1]:
         st.caption("Kalıcı kayıt değildir; oturum kapanınca kaybolabilir.")
     st.markdown('<div class="notice">ℹ️ İyi fotoğraf için: Yeterli ışık kullanın, '
                 'görüntüyü net çekin, yalnızca gerekli bölgeyi kadraja alın.</div>',unsafe_allow_html=True)
-    if st.session_state.photo:
+    if consent and st.session_state.photo:
         button("Devam Et →",PAGES[2],True)
     st.caption("Yalnızca izinli eğitim görselleri yükleyin; gerçek hasta fotoğrafları kullanmayın.")
 
