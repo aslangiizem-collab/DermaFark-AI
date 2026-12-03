@@ -1,4 +1,6 @@
 import io
+from pathlib import Path
+import hashlib
 from html import escape
 from datetime import datetime
 import streamlit as st
@@ -47,11 +49,26 @@ border-radius:11px;font-weight:900;min-height:46px;box-shadow:0 4px 9px #651cb52
 </style>
 """,unsafe_allow_html=True)
 
-PAGES=["Ana Sayfa","Fotoğraf Yükleme / Çekme","Belirti Anketi","Analiz Ekranı",
-       "Sonuç ve Rapor","Hastalık Bilgileri","Randevu ve Destek","Proje Hakkında"]
+PAGES=["Ana Sayfa","Fotoğraf Yükleme / Çekme","Belirti ve Psikososyal Etki","Analiz Ekranı",
+       "Analiz ve Sonuç","Cilt Sağlığı ve Farkındalık","Randevu ve Destek","Proje Hakkında"]
 if "page" not in st.session_state: st.session_state.page=PAGES[0]
 if "photo" not in st.session_state: st.session_state.photo=None
 if "answers" not in st.session_state: st.session_state.answers={}
+
+
+QUESTIONS = [('Kaşıntı şiddeti nedir?', ['Yok', 'Hafif', 'Orta', 'Şiddetli', 'Emin değilim']), ('Kızarıklık var mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Pullanma veya deri dökülmesi var mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Kuruluk veya çatlak var mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Yanma veya batma var mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Ağrı veya hassasiyet var mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Halka biçimli lekeler var mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Gümüş renkli veya beyaz pullar var mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Küçük kırmızı kabarcıklar var mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Sarımsı veya yağlı pullanma var mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Açık veya koyu renkli lekeler var mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Kalınlaşmış veya kabarık alanlar var mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Değişim hangi bölgede?', ['Yüz', 'Saçlı deri', 'Gövde', 'Kol', 'Bacak', 'Deri kıvrımları', 'Birden fazla bölge', 'Diğer', 'Belirti yok', 'Emin değilim']), ('Değişimin şekli nasıl?', ['Yuvarlak', 'Oval', 'Halka biçimli', 'Düzensiz', 'Belirti yok', 'Emin değilim']), ('Belirtiler ne kadar süredir var?', ['Belirti yok', '1 haftadan kısa', '1–4 hafta', '1–3 ay', '3–6 ay', '6 aydan uzun', 'Emin değilim']), ('Belirtiler zamanla arttı mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Başka bölgelere yayıldı mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Belirtiler tekrarlıyor mu?', ['Evet', 'Hayır', 'Emin değilim']), ('Sıcaklık veya terleme ile artıyor mu?', ['Evet', 'Hayır', 'Emin değilim']), ('Yeni ürün, deterjan veya temas sonrası başladı mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Önce büyük bir leke ardından küçük lekeler oluştu mu?', ['Evet', 'Hayır', 'Emin değilim']), ('Boyut, renk veya şekil değişti mi?', ['Evet', 'Hayır', 'Emin değilim']), ('Hekimin önerdiği tedaviye rağmen devam ediyor mu?', ['Evet', 'Hayır', 'Tedavi uygulanmadı', 'Emin değilim']), ('Daha önce benzer belirtiler yaşadınız mı?', ['Evet', 'Hayır', 'Emin değilim']), ('Cilt değişimleri sizi endişelendiriyor mu?', ['Hiçbir zaman', 'Nadiren', 'Bazen', 'Sık sık', 'Her zaman', 'Yanıtlamak istemiyorum']), ('Stres yaşamanıza neden oluyor mu?', ['Hiçbir zaman', 'Nadiren', 'Bazen', 'Sık sık', 'Her zaman', 'Yanıtlamak istemiyorum']), ('Özgüveniniz olumsuz etkileniyor mu?', ['Hiçbir zaman', 'Nadiren', 'Bazen', 'Sık sık', 'Her zaman', 'Yanıtlamak istemiyorum']), ('Sosyal ortamlardan kaçınmanıza neden oluyor mu?', ['Hiçbir zaman', 'Nadiren', 'Bazen', 'Sık sık', 'Her zaman', 'Yanıtlamak istemiyorum']), ('Uykunuz olumsuz etkileniyor mu?', ['Hiçbir zaman', 'Nadiren', 'Bazen', 'Sık sık', 'Her zaman', 'Yanıtlamak istemiyorum']), ('Günlük yaşamınız olumsuz etkileniyor mu?', ['Hiçbir zaman', 'Nadiren', 'Bazen', 'Sık sık', 'Her zaman', 'Yanıtlamak istemiyorum']), ('Belirtilerin nedenini bilmemeniz kaygı yaratıyor mu?', ['Hiçbir zaman', 'Nadiren', 'Bazen', 'Sık sık', 'Her zaman', 'Yanıtlamak istemiyorum'])]
+
+def feedback(a):
+    messages=[]; videos=['cilt_takibi','mikozis_fungoides']
+    if any(a.get(i)=='Evet' for i in range(2,13)) or a.get(1) in ['Hafif','Orta','Şiddetli']:
+        messages.append('Bildirilen fiziksel belirtiler farklı deri hastalıklarında görülebilir; tek başına hastalık ayrımı sağlamaz.')
+        videos.append('benzer_deri_hastaliklari')
+    if a.get(15) in ['1–3 ay','3–6 ay','6 aydan uzun'] or any(a.get(i)=='Evet' for i in [16,17,18,22,23]):
+        messages.append('Devam eden, tekrarlayan veya değişen belirtiler için dermatoloji uzmanına başvurmanız önerilir.')
+    if any(a.get(i) in ['Bazen','Sık sık','Her zaman'] for i in range(25,32)):
+        messages.append('Cilt değişimlerinin günlük yaşam ve duygusal iyi oluş üzerindeki etkileri için destek alabilirsiniz.')
+        videos.append('psikososyal_etkiler')
+    return messages or ['Yanıtlarınız herhangi bir hastalığı doğrulamaz veya dışlamaz.'], videos
 
 def go(name):
     st.session_state.page=name
@@ -63,9 +80,9 @@ def button(label,destination,primary=False,key=None):
 
 def steps(current):
     parts=[]
-    for i in range(1,5):
+    for i in range(1,6):
         parts.append(f'<span class="dot {"active" if i==current else ""}">{i}</span>')
-        if i<4: parts.append('<span class="divider"></span>')
+        if i<5: parts.append('<span class="divider"></span>')
     st.markdown('<div class="step">{"".join(parts)}</div>'.replace('{"".join(parts)}',''.join(parts)),unsafe_allow_html=True)
 
 def card(icon,title,desc):
@@ -85,9 +102,12 @@ def show_photo():
 st.markdown('<div class="brand"><span class="logo">⚕</span> DermaFark AI</div>',unsafe_allow_html=True)
 with st.sidebar:
     st.subheader("☰ Menü")
-    for item in PAGES:
+    for item in [PAGES[i] for i in (0,1,5,6,7)]:
         if st.button(item,key="nav_"+item,use_container_width=True):
             go(item)
+    if st.button("Oturum verilerini temizle"):
+        st.session_state.clear()
+        st.rerun()
     st.caption("TÜBİTAK 2204-B araştırma prototipi")
 
 if st.session_state.page==PAGES[0]:
@@ -102,14 +122,16 @@ if st.session_state.page==PAGES[0]:
         card("📖","Hastalık Bilgileri","Bilgi kartları")
         button("Bilgileri Aç",PAGES[5],key="home_info")
     with b:
-        card("📋","Belirti Anketi","Kısa sorular")
-        button("Anketi Aç",PAGES[2],key="home_survey")
+        card("📋","Belirti Anketi","31 soru • 3 bölüm")
+        button("Anketi Aç",PAGES[1],key="home_survey")
         card("ⓘ","Proje Hakkında","Araştırma amacı")
         button("Projeyi Gör",PAGES[7],key="home_about")
 
 elif st.session_state.page==PAGES[1]:
     steps(1)
     title("Görüntü Yükle / Çek","Analiz etmek istediğiniz deri bölgesinin net bir fotoğrafını seçin.")
+    if not st.checkbox("Yalnızca izinli eğitim görselleri kullanacağımı anladım."):
+        st.stop()
     upload=st.file_uploader("📁 Fotoğraf yükle (JPG, PNG)",type=["jpg","jpeg","png"])
     camera=st.camera_input("📷 Kamerayla çek")
     file=camera or upload
@@ -119,10 +141,21 @@ elif st.session_state.page==PAGES[1]:
             im=Image.open(io.BytesIO(file.getvalue()))
             im=ImageOps.exif_transpose(im).convert("RGB")
             if im.width*im.height>24_000_000: raise ValueError("Görüntü çok büyük")
+            ident=hashlib.sha256(file.getvalue()).hexdigest()
+            if ident!=st.session_state.get("photo_id"):
+                st.session_state.answers={}
+                st.session_state.urgent=False
+                st.session_state.photo_id=ident
             st.session_state.photo=im
         except Exception:
             st.error("Görsel okunamadı. Daha küçük JPG/PNG yükleyin.")
     show_photo()
+    if "history" not in st.session_state: st.session_state.history=[]
+    if st.session_state.photo is not None and st.button("Takip geçmişine ekle"):
+        st.session_state.history.append((datetime.now(),st.session_state.photo.copy()))
+    with st.expander("Oturum içi takip geçmişi"):
+        for date,img in st.session_state.history: st.image(img,caption=date.strftime("%d.%m.%Y %H:%M"),use_container_width=True)
+        st.caption("Kalıcı kayıt değildir; oturum kapanınca kaybolabilir.")
     st.markdown('<div class="notice">ℹ️ İyi fotoğraf için: Yeterli ışık kullanın, '
                 'görüntüyü net çekin, yalnızca gerekli bölgeyi kadraja alın.</div>',unsafe_allow_html=True)
     if st.session_state.photo:
@@ -131,58 +164,62 @@ elif st.session_state.page==PAGES[1]:
 
 elif st.session_state.page==PAGES[2]:
     steps(2)
-    title("Belirti Anketi","Deri bölgenizle ilgili aşağıdaki soruları yanıtlayın.")
-    with st.form("form"):
-        duration=st.radio("1. Lezyonunuz ne kadar süredir var?",["1 haftadan kısa","1 hafta – 1 ay","1 ay – 6 ay","6 aydan uzun"],index=None)
-        symptoms=st.multiselect("2. Hangi belirtileri gözlemliyorsunuz?",["Kaşıntı","Kızarıklık","Pullanma","Kuruluk","Ağrı / hassasiyet"])
-        spread=st.radio("3. Görünüm zamanla yayıldı veya değişti mi?",["Evet","Hayır","Emin değilim"],index=None)
-        treatment=st.radio("4. Daha önce tedavi denendi mi?",["Evet","Hayır"],index=None)
-        red=st.checkbox("Ateş, hızla kötüleşme veya ciddi ağrı gibi ek belirtiler var")
-        ok=st.form_submit_button("Anketi Kaydet →",type="primary",use_container_width=True)
-    if ok:
-        if duration is None or spread is None or treatment is None: st.error("Lütfen zorunlu soruları yanıtlayın.")
-        else:
-            st.session_state.answers={"Süre":duration,"Belirtiler":", ".join(symptoms) or "Belirtilmedi",
-                                      "Yayılma":spread,"Tedavi":treatment,"Ek uyarı belirtileri":"Evet" if red else "Hayır"}
-            go(PAGES[3])
+    title("Belirti ve Psikososyal Etki", "31 soru • 3 bölüm")
+    if st.session_state.photo is None:
+        st.warning("Önce fotoğraf yükleyin.")
+        button("Fotoğraf ekranına dön",PAGES[1])
+    else:
+        urgent=st.checkbox("Ateş, ciddi ağrı veya hızla kötüleşme var (31 soru dışında güvenlik kontrolü)")
+        if urgent:
+            st.error("Gecikmeden tıbbi değerlendirme alın; formu tamamlamayı beklemeyin.")
+            button("Uzman desteği",PAGES[6],key="urgent")
+        with st.form("survey31"):
+            answers={}
+            for i,(q,options) in enumerate(QUESTIONS,1):
+                if i in (1,15,25):
+                    st.subheader({1:"Fiziksel belirtiler (14)",15:"Belirtilerin seyri (10)",25:"Psikososyal etkiler (7)"}[i])
+                old=st.session_state.answers.get(i)
+                answers[i]=st.radio(f"{i}. {q}",options,index=options.index(old) if old in options else None,key=f"q_{i}")
+            ok=st.form_submit_button("Sonuç Ekranına Geç →",type="primary",use_container_width=True)
+        if ok:
+            if any(v is None for v in answers.values()): st.error("Lütfen tüm soruları yanıtlayın.")
+            else:
+                st.session_state.answers=answers
+                st.session_state.urgent=urgent
+                go(PAGES[4])
 
-elif st.session_state.page==PAGES[3]:
+elif st.session_state.page in (PAGES[3],PAGES[4]):
     steps(3)
-    title("Analiz Ekranı","Yapay zekâ modelinin bağlanacağı bölüm.")
-    st.markdown('<div class="hero"><div class="illustration">🧠</div>'
-                '<h1 style="font-size:25px">Analiz Taslağı</h1>'
-                '<p>Henüz eğitilmiş bir görüntü sınıflandırma modeli bağlı değil.</p></div>',unsafe_allow_html=True)
-    st.progress(100,text="Arayüz hazır — gerçek analiz yapılmadı")
-    st.markdown('<div class="notice">Bu ekranda sahte sonuç veya hastalık olasılığı '
-                'üretilmez. Model eğitimi ve doğrulaması tamamlandığında bu bölüme eklenecektir.</div>',
-                unsafe_allow_html=True)
-    button("Sonuç Ekranına Geç →",PAGES[4],True)
-
-elif st.session_state.page==PAGES[4]:
-    steps(4)
-    title("Ön Değerlendirme Sonucu")
-    st.markdown('<div class="alert"><b>🧪 DEMO — Tanı sonucu yok</b><br>'
-                'Görseldeki örnek tasarımın aksine, şu anda %82 gibi bir hastalık olasılığı '
-                'hesaplanmamaktadır. Gerçek model eklenince doğrulanmış çıktılar gösterilebilir.</div>',
-                unsafe_allow_html=True)
-    if st.session_state.answers:
-        st.subheader("📋 Anket özeti")
-        for k,v in st.session_state.answers.items(): st.write(f"**{k}:** {v}")
-        if st.session_state.answers.get("Ek uyarı belirtileri")=="Evet":
-            st.error("Ateş, ciddi ağrı veya hızla kötüleşmede gecikmeden sağlık kuruluşuna başvurun.")
-    st.markdown('<div class="notice">ℹ️ Kesin tanı için dermatoloji uzmanına başvurunuz. '
-                'Fotoğraf tek başına Mikozis Fungoides veya diğer hastalıkları doğrulamaz ya da dışlamaz.</div>',
-                unsafe_allow_html=True)
-    report="DERMAFARK AI - EĞİTİM DEMOSU\nGerçek görüntü analizi yapılmadı.\n"
-    report+=f"Tarih: {datetime.now():%d.%m.%Y %H:%M}\n"
-    report+="\n".join(f"{k}: {v}" for k,v in st.session_state.answers.items())
-    report+="\nTıbbi tanı yerine geçmez."
-    st.download_button("⬇ Demo Raporunu İndir (TXT)",report,"dermafark_ozet.txt",
-                       "text/plain",use_container_width=True)
-    button("📅 MHRS / ALO 182",PAGES[6],True)
+    title("Analiz ve Sonuç")
+    if len(st.session_state.answers)!=31:
+        st.warning("Önce değerlendirme formunu tamamlayın.")
+        button("Forma dön",PAGES[2])
+    else:
+        st.subheader("Görüntü analizi")
+        st.info("Eğitilmiş model henüz bağlı değil. Gerçek görüntü analizi yapılmadı.")
+        st.subheader("Belirti ve psikososyal değerlendirme")
+        messages,_=feedback(st.session_state.answers)
+        for m in messages: st.write(m)
+        if st.session_state.get("urgent",False): st.error("Gecikmeden tıbbi değerlendirme alın.")
+        with st.expander("Anket yanıtları"):
+            for i,(q,_) in enumerate(QUESTIONS,1): st.write(f"{i}. {q} — {st.session_state.answers[i]}")
+        st.caption("Taslak geri bildirimler uzman değerlendirmesi beklemektedir. Anket görüntü sınıflandırmasını değiştirmez. Tıbbi tanı değildir.")
+        button("Farkındalık Videolarına Geç →",PAGES[5],True)
+        button("Doğrudan Uzman Desteği",PAGES[6])
 
 elif st.session_state.page==PAGES[5]:
-    title("Hastalık Bilgileri")
+    steps(4)
+    title("Cilt Sağlığı ve Farkındalık")
+    _, recommended=feedback(st.session_state.answers)
+    videos={"cilt_takibi":"Düzenli cilt takibinin önemi","mikozis_fungoides":"Mikozis fungoides nedir?","benzer_deri_hastaliklari":"Benzer belirtiler gösteren deri hastalıkları","psikososyal_etkiler":"Cilt sağlığı ve psikolojik iyi oluş"}
+    for key in recommended+[k for k in videos if k not in recommended]:
+        st.subheader(videos[key])
+        if key in recommended and st.session_state.answers: st.caption("Önerilen içerik")
+        path=Path(__file__).parent/"videos"/(key+".mp4")
+        if path.is_file(): st.video(str(path))
+        else: st.caption("Video henüz eklenmedi.")
+    button("Randevu ve Destek →",PAGES[6],True)
+    st.subheader("Hastalık Bilgileri")
     diseases=[
       ("Mikozis Fungoides","Erken evrede egzama ve sedefle karışabilen, deriyi tutan bir T hücreli lenfoma türüdür."),
       ("Egzama","Ciltte kuruluk, kızarıklık ve kaşıntıyla seyreden yaygın iltihaplı deri durumlarıdır."),
@@ -196,7 +233,8 @@ elif st.session_state.page==PAGES[5]:
             st.caption("Bu bilgiler eğitim amaçlıdır; tanı için dermatoloji uzmanına danışın.")
 
 elif st.session_state.page==PAGES[6]:
-    title("Randevu ve Destek")
+    steps(5)
+    title("Dermatoloji Uzmanına Yönlendirme")
     card("🗓️","MHRS ile Randevu Al","Resmî MHRS sitesinden dermatoloji randevusu araştırabilirsiniz.")
     st.link_button("Randevu Al ↗","https://www.mhrs.gov.tr/",type="primary",use_container_width=True)
     card("☎️","ALO 182","Türkiye'de MHRS çağrı merkezi numarası.")
