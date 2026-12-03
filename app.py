@@ -46,6 +46,16 @@ border-radius:11px;font-weight:900;min-height:46px;box-shadow:0 4px 9px #651cb52
 [data-testid="stRadio"] label,[data-testid="stCheckbox"] label{font-size:14px}
 .caption{color:#81768f;font-size:12px;text-align:center}
 @media(max-width:500px){.block-container{padding:0.5rem .8rem 4rem}.hero h1{font-size:32px}}
+
+[data-testid="stAppViewContainer"] {color:#30134d; color-scheme:light;}
+[data-testid="stRadio"] label, [data-testid="stRadio"] label p, [data-testid="stCheckbox"] label, [data-testid="stCheckbox"] label p {color:#30134d !important;font-size:18px !important;line-height:1.5 !important;opacity:1 !important;}
+[data-testid="stRadio"] [role="radiogroup"] {gap:10px;}
+[data-testid="stRadio"] [role="radiogroup"] label {background:#fff !important;border:1px solid #d7c7eb;border-radius:12px;padding:12px;min-height:48px;width:100%;box-sizing:border-box;}
+[data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) {background:#f0e5ff !important;border-color:#7025bc;}
+[data-testid="stRadio"] [data-testid="stWidgetLabel"] {display:none;}
+.stButton>button[kind="secondary"] {background:#fff;color:#482080;border:1px solid #bda7d8;}
+.survey-question {font-size:23px;font-weight:800;line-height:1.4;color:#30134d;margin:16px 0;overflow-wrap:anywhere;}
+.survey-section {font-size:16px;font-weight:800;color:#6423ad;}
 </style>
 """,unsafe_allow_html=True)
 
@@ -144,6 +154,7 @@ elif st.session_state.page==PAGES[1]:
             ident=hashlib.sha256(file.getvalue()).hexdigest()
             if ident!=st.session_state.get("photo_id"):
                 st.session_state.answers={}
+                st.session_state.survey_index=1
                 st.session_state.urgent=False
                 st.session_state.photo_id=ident
             st.session_state.photo=im
@@ -169,24 +180,36 @@ elif st.session_state.page==PAGES[2]:
         st.warning("Önce fotoğraf yükleyin.")
         button("Fotoğraf ekranına dön",PAGES[1])
     else:
-        urgent=st.checkbox("Ateş, ciddi ağrı veya hızla kötüleşme var (31 soru dışında güvenlik kontrolü)")
+        urgent=st.checkbox("Ateş, ciddi ağrı veya hızla kötüleşme var (güvenlik kontrolü)",value=st.session_state.get("urgent",False))
+        st.session_state.urgent=urgent
         if urgent:
             st.error("Gecikmeden tıbbi değerlendirme alın; formu tamamlamayı beklemeyin.")
             button("Uzman desteği",PAGES[6],key="urgent")
-        with st.form("survey31"):
-            answers={}
-            for i,(q,options) in enumerate(QUESTIONS,1):
-                if i in (1,15,25):
-                    st.subheader({1:"Fiziksel belirtiler (14)",15:"Belirtilerin seyri (10)",25:"Psikososyal etkiler (7)"}[i])
-                old=st.session_state.answers.get(i)
-                answers[i]=st.radio(f"{i}. {q}",options,index=options.index(old) if old in options else None,key=f"q_{i}")
-            ok=st.form_submit_button("Sonuç Ekranına Geç →",type="primary",use_container_width=True)
-        if ok:
-            if any(v is None for v in answers.values()): st.error("Lütfen tüm soruları yanıtlayın.")
-            else:
-                st.session_state.answers=answers
-                st.session_state.urgent=urgent
+        i=max(1,min(31,st.session_state.get("survey_index",1)))
+        section="Fiziksel belirtiler" if i<=14 else "Belirtilerin seyri" if i<=24 else "Psikososyal etkiler"
+        st.markdown(f'<div class="survey-section">{section} · Soru {i} / 31</div>',unsafe_allow_html=True)
+        st.progress(len(st.session_state.answers)/31)
+        q,options=QUESTIONS[i-1]
+        st.markdown(f'<div class="survey-question">{i}. {escape(q)}</div>',unsafe_allow_html=True)
+        old=st.session_state.answers.get(i)
+        selected=st.radio("Yanıtınız",options,index=options.index(old) if old in options else None,key=f"mobile_{st.session_state.get('photo_id','')}_{i}",label_visibility="collapsed")
+        if selected is not None:
+            st.session_state.answers[i]=selected
+        if st.button("Sonuç Ekranına Geç →" if i==31 else "Sonraki Soru →",type="primary",use_container_width=True,disabled=selected is None):
+            if i<31:
+                st.session_state.survey_index=i+1
+                st.rerun()
+            elif len(st.session_state.answers)==31:
                 go(PAGES[4])
+            else:
+                st.session_state.survey_index=next(n for n in range(1,32) if n not in st.session_state.answers)
+                st.rerun()
+        if st.button("← Önceki Soru" if i>1 else "← Fotoğrafa Dön",use_container_width=True):
+            if i>1:
+                st.session_state.survey_index=i-1
+                st.rerun()
+            else:
+                go(PAGES[1])
 
 elif st.session_state.page in (PAGES[3],PAGES[4]):
     steps(3)
