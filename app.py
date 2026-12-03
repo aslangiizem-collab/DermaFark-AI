@@ -68,7 +68,8 @@ border-radius:11px;font-weight:900;min-height:46px;box-shadow:0 4px 9px #651cb52
 </style>
 """,unsafe_allow_html=True)
 
-camera_component = components.declare_component("derma_camera", path=str(Path(__file__).parent / "camera_ui"))
+camera_path = Path(__file__).parent / "camera_ui"
+camera_component = components.declare_component("derma_camera", path=str(camera_path)) if (camera_path / "index.html").is_file() else None
 
 PAGES=["Ana Sayfa","Fotoğraf Yükleme / Çekme","Belirti ve Psikososyal Etki","Analiz Ekranı",
        "Analiz ve Sonuç","Cilt Sağlığı ve Farkındalık","Randevu ve Destek","Proje Hakkında"]
@@ -162,11 +163,11 @@ elif st.session_state.page==PAGES[1]:
         upload=st.file_uploader("Galeriden fotoğraf seç",type=["jpg","jpeg","png"])
         if upload is not None: raw=upload.getvalue()
     elif consent:
-        capture=camera_component(key="camera_capture",default=None)
+        capture=camera_component(key="camera_capture",default=None) if camera_component is not None else None
         if capture:
             try: raw=base64.b64decode(capture.split(",",1)[1],validate=True)
             except Exception: st.error("Fotoğraf okunamadı.")
-        with st.expander("Kamera açılmazsa alternatif"):
+        with st.expander("Kamera açılmazsa alternatif", expanded=camera_component is None):
             fallback=st.camera_input("Tarayıcı kamerası")
             if fallback is not None: raw=fallback.getvalue()
     if raw is not None:
@@ -179,7 +180,6 @@ elif st.session_state.page==PAGES[1]:
             if ident!=st.session_state.get("photo_id"):
                 st.session_state.answers={}
                 st.session_state.survey_index=1
-                st.session_state.urgent=False
                 st.session_state.photo_id=ident
             st.session_state.photo=im
         except Exception: st.error("Görsel okunamadı. Daha küçük JPG/PNG yükleyin.")
@@ -203,11 +203,6 @@ elif st.session_state.page==PAGES[2]:
         st.warning("Önce fotoğraf yükleyin.")
         button("Fotoğraf ekranına dön",PAGES[1])
     else:
-        urgent=st.checkbox("Ateş, ciddi ağrı veya hızla kötüleşme var (güvenlik kontrolü)",value=st.session_state.get("urgent",False))
-        st.session_state.urgent=urgent
-        if urgent:
-            st.error("Gecikmeden tıbbi değerlendirme alın; formu tamamlamayı beklemeyin.")
-           button("Uzman desteği",PAGES[6],key="urgent_support")
         i=max(1,min(31,st.session_state.get("survey_index",1)))
         section="Fiziksel belirtiler" if i<=14 else "Belirtilerin seyri" if i<=24 else "Psikososyal etkiler"
         st.markdown(f'<div class="survey-section">{section} · Soru {i} / 31</div>',unsafe_allow_html=True)
@@ -233,6 +228,10 @@ elif st.session_state.page==PAGES[2]:
                 st.rerun()
             else:
                 go(PAGES[1])
+        with st.expander("Sağlık desteği"):
+            st.write("Ateş, ciddi ağrı veya hızla kötüleşme varsa formu tamamlamayı beklemeden tıbbi değerlendirme alın.")
+            st.markdown("Acil durumlarda **112**.")
+            button("Randevu ve destek",PAGES[6],key="survey_support_link")
 
 elif st.session_state.page in (PAGES[3],PAGES[4]):
     steps(3)
@@ -246,7 +245,7 @@ elif st.session_state.page in (PAGES[3],PAGES[4]):
         st.subheader("Belirti ve psikososyal değerlendirme")
         messages,_=feedback(st.session_state.answers)
         for m in messages: st.write(m)
-        if st.session_state.get("urgent",False): st.error("Gecikmeden tıbbi değerlendirme alın.")
+        st.caption("Ateş, ciddi ağrı veya hızla kötüleşme varsa gecikmeden tıbbi değerlendirme alın. Acil durumlarda 112.")
         with st.expander("Anket yanıtları"):
             for i,(q,_) in enumerate(QUESTIONS,1): st.write(f"{i}. {q} — {st.session_state.answers[i]}")
         st.caption("Taslak geri bildirimler uzman değerlendirmesi beklemektedir. Anket görüntü sınıflandırmasını değiştirmez. Tıbbi tanı değildir.")
